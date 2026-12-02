@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+
+
+
+
+
+  
+  
+  
+#deployments-wrap {
+  position: relative;
+}
+
+#deployments-wrap:before {
+  content: ' ';
+  display: block;
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100vh;
+  opacity: 0.2;
+  background-image: url('https://assets.bwbx.io/images/users/iqjWHBFdfxIU/iNSOrPaS.8d4/v0/1200x960.jpg');
+  background-repeat: no-repeat;
+  background-position: 50% 0;
+  background-size: cover;
+}
+  
+#deployments {
+  position: relative;
+  height:100vh;
+  overflow:scroll;
+}
+  
+
+
+.center {
+  width:100vw;
+}
+
+
+img{
+     position: absolute;
+      opacity:0.3;
+    z-index:0;
+    width:100vw;
+    font-size: 1.4vw;
+    font-family: Sans-Serif;
+  
+}
+
+
+
+
+
+
+
+
+
+  td,th {
+    border: 1px solid black;
+    text-align:left;
+   
+}
+table{
+	z-index:1;
+	width:100vw;
+}
+  
+  
+  #generatebuys{
+    color: white;
+    background-color: #008800;
+    font-size: x-large;
+  }
+</style>
+
+
+
+
+
+
+
+
+</head>
+<body>
+
+
+<script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+<script type="module">
+
+var { createApp, ref, reactive ,computed} = Vue
+import tipin from './tipin.js'
+import activateT from './t.js'
+activateT();
+  
+
+createApp({
+  components: {tipin}
+  ,setup(){
+      const inputs = reactive(
+        {
+          totalCapitalToRisk : 10000
+          ,buys : 20
+          ,startPrice : 0.05
+          ,endPrice : 0.0005
+          ,stepFactor : 1.5
+          ,bounce : 10
+          ,estimatedDisasterBottom : 0.00005
+          ,estimatedBounceFromDisasterBottom : 10
+          ,qc: "$"
+          ,asset: "Luna"
+          ,counterooski: 0
+        }
+      );
+      const buyWindowDrawdown 
+        = computed(
+            () => {return inputs.endPrice/inputs.startPrice;}
+          );
+      const priceStepFactor 
+        = computed(
+            () => {return buyWindowDrawdown.value**(1/(inputs.buys-1));}
+          );
+      const inputProblem 
+        = computed(
+            ()=>{
+              if(inputs.startPrice<=inputs.endPrice)
+                return "unexpected input: make sure end price is lower than start price";
+              if(inputs.estimatedDisasterBottom>inputs.endPrice)
+                return "unexpected input: if disaster bottom is not lower than end price, certain profit calculations will be erroneous";
+            }
+          );
+      const deployments = reactive([]);
+      const styles = reactive({});
+      styles.deploymentsWrap={
+        opacity:0
+      };
+      function go(){
+            var tradesDollarized;
+            var l = {...inputs, priceStepFactor:priceStepFactor.value, buyWindowDrawdown:buyWindowDrawdown.value};
+            var trades=[];
+            var p=1;
+            var lots=1;
+            var buys = l.buys
+            while (buys>0){
+                trades.push({price:p,lots:lots});
+                lots*=l.stepFactor/l.priceStepFactor;
+                buys--;
+                p*=l.priceStepFactor;
+            } 
+
+            trades[0].unitsSpent = 1;
+            trades[0].lotsBought = 1;
+            
+            //trades = trades.splice(preliminarySteps)
+
+            trades.forEach(
+                    (el,i,arr)=>{
+                       if (i==0){
+                           el.units = el.price*el.lots;
+                           el.unitsSpent = el.units;
+                           el.lotsBought = el.lots;
+
+                       }
+                       else{
+                           el.units = el.price*el.lots;
+                           el.unitsSpent = arr[i-1].unitsSpent + el.units;
+                           el.lotsBought = arr[i-1].lotsBought + el.lots;
+
+                       }
+                       el.estimatedProfitIfBounceBeforeNextStepDown = el.lotsBought*el.price*l.priceStepFactor*l.bounce/el.unitsSpent;
+
+                    }
+            )
+
+            var unitSizeInDollars =  l.totalCapitalToRisk/trades[trades.length-1].unitsSpent;
+            var lotSize = unitSizeInDollars*trades[0].units / l.startPrice /trades[0].lots  ;
+
+            tradesDollarized = trades.map(
+                (el)=>{
+                    var ret= {
+                        price : el.units*unitSizeInDollars / (lotSize*el.lots)
+                        ,shares : lotSize*el.lots
+                        ,dollars : el.units*unitSizeInDollars
+                        ,dollarsSpent : el.unitsSpent*unitSizeInDollars
+                        ,sharesBought : el.lotsBought*lotSize
+                        ,estimatedProfitIfBounceBeforeNextStepDown: el.estimatedProfitIfBounceBeforeNextStepDown
+                        , 
+                    };
+                    ret.capitalRemaining= l.totalCapitalToRisk-ret.dollarsSpent;
+                    ret.valueOfSharesBought=ret.price*ret.sharesBought
+                    return ret;
+                }
+            );
+
+            var t=800
+            l.trades=tradesDollarized;
+            l.lastBuy=tradesDollarized[tradesDollarized.length-1];
+            l.steadyText="";
+            l.steady=false;
+            l.msSteady=0;
+            deployments.unshift(l);
+            document.getElementById("deployments").scrollTo(0,0)
+            scroll();
+            fade();
+            window.setTimeout(()=>steadyLads(l),1000)
+            
+
+        }
+
+    
+        function steadyLads(obj){
+            oneBy1( 
+              `Deploying ${obj.qc}${obj.totalCapitalToRisk}`
+              ,obj
+              ,60
+              ,()=>{window.setTimeout(()=>steadyLads2(obj),2000);}
+            );
+
+        }
+
+        function steadyLads2(obj){
+            oneBy1( 
+              ` - steady lads`
+              ,obj
+              ,45
+              ,
+                ()=>{
+                  window.setTimeout(
+                      ()=>{
+                          obj.steady = true;
+                          fadeNumberUp(obj, "msSteady",2000,20,20);
+                          console.log("so steady");
+                          inputs.counterooski++;
+                      }
+                      ,2000
+                  );
+                }
+            );
+        }
+    
+      function fade(){
+        fadeNumberUp(styles.deploymentsWrap,"opacity",1,0.01);
+      }
+      function fadeNumberUp(obj,key,target,inc,ms=20){
+        if(obj[key]<target) {
+            inputs.counterooski++;
+            obj[key]+=inc;
+            window.setTimeout(fadeNumberUp.bind(null,...arguments),ms);
+        }
+      }
+    
+      function oneBy1(str,obj,delay,callback){
+       
+        console.log(obj.steadyText);
+        window.setTimeout(
+            ()=>{
+               obj.steadyText+=str[0];
+               inputs.counterooski++;
+                  if (str.length>1)
+                    oneBy1(str.substr(1),obj,delay,callback)
+                  else
+                    callback();
+              }
+              ,delay
+        )
+      }  
+    
+      var lastScrollY=-100;
+      function scroll(){
+        if(window.scrollY != document.body.scrollHeight && lastScrollY!=window.scrollY){
+            lastScrollY = window.scrollY;
+            window.scrollBy(0, 10);
+            window.setTimeout(scroll,10);        
+          
+        }
+        else
+          lastScrollY=-100
+
+      }
+
+      return {
+        inputs
+        ,deployments
+        ,go
+        ,buyWindowDrawdown
+        ,priceStepFactor
+        ,styles
+        ,formatMultiplier: (precision,multiplier)=> multiplier>1 && multiplier<1.001 ? "1+"+ ((multiplier-1).toPrecision(precision)): (multiplier).toPrecision(precision+(multiplier<2?1:0))
+        ,inputProblem
+      }
+  }
+    
+}).mount('#app');
+
+  
+
+
+  
+</script>
+
+<div id="app">
+<table >
+<tbody>
+  <tr>
+<h1>
+  
+       THE LUNA CLASSIC KNIFE CATCHER   </h1>    
+
+
+This script is designed to generate a list of hypothetical knife catching buy orders and 
+estimate how much potential profit multiples would result if selling into a bounce 
+of given magnitude from given levels. The script could in theory be applied to 
+a varitey of circumstances and instruments, but its primary inspiration is 
+to illustrate the historical profitability of a martingale dip buying strategy deployed 
+on Luna classic in May 2022 from the $0.05 price level, which is roughly the level
+at which the Terra Luna blockchain was temporarily halted during the UST depegging.
+The parameters of the script are prepopulated as such. 
+<br><br>
+Profitability calculations are based on price action and execution assumptions 
+and are not guaranteed. 
+Script may produce rounding errors.
+Use at your own risk.
+  </tr>
+	<tr>
+		<td>
+			
+			Set totalCapitalToRisk - the total value of the dip buys in quote currency. <br>
+			You could lose more than this if using leverage. <br>
+			Warning: When placing orders, round prices and amounts down to avoid putting on unintended risk 
+		</td><td>
+      <tipin v-model="inputs.qc" tip="for format purposes" placeholder="currency symbol"></tipin>
+			<tipin v-model="inputs.totalCapitalToRisk" tip="capital"></tipin>
+      <tipin v-model="inputs.asset" tip="instrument to buy"></tipin>
+		</td>
+		
+  </tr>
+	<tr>
+		<td>
+			Define number of dip buys to make and the price window in which to make them. 
+      The script will automatically generate buy levels evenly spaced on a logorithmic scale. 
+		</td><td>
+			<tipin v-model="inputs.buys" tip="number of buys"></tipin>
+			<tipin v-model="inputs.startPrice" tip="start price"></tipin>
+			<tipin v-model="inputs.endPrice" tip="end price"></tipin>
+      
+		</td>
+		
+	</tr>
+	<tr>
+		<td>
+			factor by which to increase purchase value (in quote currency) each step down 
+			<br>nextBuyValue = buyValue*stepFactor 
+			<br>Because totalCapitalToRisk is fixed, A larger stepFactor will decrease the 
+			size of the first purchase and weight the capital distribution more heavily toward lower prices. 
+			A larger stepFactor may improve chances of profitability, 
+			but may also result in less capital being allocated if lower orders are front run
+		</td><td>
+			<tipin v-model="inputs.stepFactor" tip="size increase stepFactor"></tipin>
+		</td>
+		
+	</tr>
+	<tr>
+		<td>
+			How large of a bounce do you intend to capture (takeProfit = bounce*bottom )
+		</td><td>
+			<tipin v-model="inputs.bounce" tip="bounce multiplier"></tipin>
+		</td>
+	</tr>
+	<tr>
+  
+		<td>
+			
+			estimate a level from which you expect a bounce to occur if price were to fall below your endPrice, and estimate a price a above that, in terms of multiples, at which you would close your long
+		</td><td>
+			<tipin v-model="inputs.estimatedDisasterBottom" tip="estimated disaster bottom"></tipin>
+			<tipin v-model="inputs.estimatedBounceFromDisasterBottom" tip="estimated Bounce From Disaster Bottom"></tipin>
+		</td>
+		
+	</tr>
+  <tr>
+
+    
+    <td>
+      <div v-if="inputProblem" style="color:red;">{{inputProblem}}</div>
+      <div v-else>
+        
+			  Generate <b>{{ inputs.qc }}{{ inputs.totalCapitalToRisk }}</b> worth of {{ inputs.asset }} buys. 
+        The first buy will be at a price of <b>{{ inputs.qc }}{{ inputs.startPrice }}</b>. 
+        The price of each successive
+        buy will be {{priceStepFactor.toPrecision(6)}} times that of the buy before it. The size ({{ inputs.qc }} value) of each 
+        buy will be <b>{{inputs.stepFactor}}</b> times that of the buy before it. A total of <b>{{inputs.buys}}</b> buys
+        will be generated, ending with the price of <b>{{ inputs.qc }}{{ inputs.endPrice }}</b>, which equals startPrice*{{buyWindowDrawdown.toPrecision(6)}}.
+
+      </div>
+      
+      
+    </td>
+    <td><input type="button" id="generatebuys" value="Generate Buys" @click="go" :disabled="inputProblem"></td>
+  </tr>
+
+</tbody>
+</table>
+  
+  
+
+
+<div id="deployments-wrap" :style="styles.deploymentsWrap">
+  
+<!--<img id="kwon" class="center" src="https://assets.bwbx.io/images/users/iqjWHBFdfxIU/iNSOrPaS.8d4/v0/1200x960.jpg" alt="kwon"> -->
+<div id="deployments">
+  <span style="color:#ffffffff;">{{inputs.counterooski}}</span>
+  <div v-for="d in deployments">
+    <br>
+      <div :style="{opacity:(2000-d.msSteady)/2000}">{{d.steadyText}}</div>
+      <div v-if="d.steady " :style="{opacity:d.msSteady/2000}">
+         <br><br>
+          
+          
+             Generate <b>{{ d.qc }}{{ d.totalCapitalToRisk }}</b> worth of {{ d.asset }} buys. 
+            The first buy will be at a price of <b>{{ d.qc }}{{ d.startPrice }}</b>. 
+            The price of each successive
+            buy will be {{d.priceStepFactor.toPrecision(6)}} times that of the buy before it. The size ({{ d.qc }} value) of each 
+            buy will be <b>{{d.stepFactor}}</b> times that of the buy before it. A total of <b>{{d.buys}}</b> buys
+            will be generated, ending with the price of <b>{{ d.qc }}{{ d.endPrice }}</b>, which equals startPrice*{{d.buyWindowDrawdown.toPrecision(6)}}.
+            Plan to sell if a <b>{{d.bounce}}x</b> bounce occurs
+        <br>
+          <div style="color:green;">
+            
+        
+          ===================================<br>
+          =========begin buy list============<br>
+          ===================================<br>    
+          </div>
+            
+          <div v-for="trade in d.trades">
+             buy <b>{{trade.shares}} {{d.asset}}</b> @ price: <b>{{d.qc}}{{trade.price}}</b><br>
+            <b>cost: {{d.qc}}{{trade.dollars}}</b><br>
+            The following are rounded to 6sf....<br>
+            ---<br>
+            cumulative tokens bought: <b>{{trade.sharesBought.toPrecision(6)}} {{d.asset}}</b><br> 
+            Average price: <b>{{d.qc}}{{(trade.dollarsSpent/trade.sharesBought).toPrecision(6)}}</b><br> 
+            cumulative investment: <b>{{d.qc}}{{trade.dollarsSpent.toPrecision(6)}}</b><br>
+            ---<br>
+            market value of cumulative tokens bought: <b>{{d.qc}}{{(trade.price*trade.sharesBought).toPrecision(6)}}</b><br>
+            remaining capital: <b>{{d.qc}}{{(trade.capitalRemaining).toPrecision(6)}}</b><br>
+            remaining capital + token value: <b>{{d.qc}}{{(trade.capitalRemaining+trade.valueOfSharesBought).toPrecision(6)}}</b><br>
+            PnL at current price: <b>{{d.qc}}{{(trade.valueOfSharesBought-trade.dollarsSpent).toPrecision(6)}}</b><br>
+            investment multiplier at current price: <b>{{formatMultiplier(6,trade.valueOfSharesBought/trade.dollarsSpent)}}x</b><br> 
+            investment multiplier at current price with respect to total capital: <b>{{formatMultiplier(6,(trade.capitalRemaining+trade.valueOfSharesBought)/d.totalCapitalToRisk)}}x</b><br> 
+            ---<br>
+            projected PnL if bounce after purchase but before next full step down: <b>{{d.qc}}{{(trade.estimatedProfitIfBounceBeforeNextStepDown*trade.dollarsSpent-trade.dollarsSpent).toPrecision(6)}}</b><br> 
+            projected investment multiplier: <b>{{formatMultiplier(6,trade.estimatedProfitIfBounceBeforeNextStepDown)}}x</b><br> 
+            projected investment multiplier  with respect to total capital: <b>{{formatMultiplier(6,(trade.estimatedProfitIfBounceBeforeNextStepDown*trade.dollarsSpent-trade.dollarsSpent+d.totalCapitalToRisk)/d.totalCapitalToRisk)}}x</b><br>
+            profit projections assume full TP getting filled at <b>{{d.qc}}{{trade.price*d.priceStepFactor*d.bounce}}</b> which would be a <b>{{d.bounce}}x</b> bounce from <b>{{trade.price*d.priceStepFactor.toPrecision(6)}}</b><br>
+
+            ======================<br>
+          </div>
+      
+    
+         <!-- estimated profit multiple  if bounce after last purchase but before next full step down: <b>{{d.lastBuy.sharesBought*d.lastBuy.price*d.priceStepFactor*d.bounce / d.lastBuy.dollarsSpent}}x</b><br> -->
+          projected profit multiplier  if megaBounce from disaster bottom:  <b>{{formatMultiplier(6,d.lastBuy.sharesBought*d.estimatedDisasterBottom*d.estimatedBounceFromDisasterBottom / d.lastBuy.dollarsSpent)}}x</b>
+          price to close long to achieve disaster profit multiplier (disasterBottom*megaBounce): {{d.estimatedDisasterBottom*d.estimatedBounceFromDisasterBottom}}
+          <br>
+        <div style="color:red;">
+          ===================================<br>
+          =========end buy list============<br>
+          ===================================<br> 
+        </div>
+        </div>
+      </div>
+    </div>
+</div>
+  
+</div>
+  
+
+
+
+
+
+
+
+
+</body>
+</html>
+
